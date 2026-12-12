@@ -1,7 +1,7 @@
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-CLASS_MAP = {1: 0, 2: 1, 3: 2, 4: 3, 6: 4, 8: 5}
+CLASS_MAP = {1: 0, 2: 1, 3: 2, 4: 3, 6: 5, 8: 7}
 
 src_root = PROJECT_ROOT / "dataset" / "raw" / "labels_backup"
 dst_root = PROJECT_ROOT / "dataset" / "raw" / "labels"

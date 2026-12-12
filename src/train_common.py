@@ -18,7 +18,88 @@ from data.dataset import DawnDataset, custom_collate_fn
 import wandb
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 4: "bus", 5: "truck"}
+NAMES = {
+  0: "person",
+  1: "bicycle",
+  2: "car",
+  3: "motorcycle",
+  4: "airplane",
+  5: "bus",
+  6: "train",
+  7: "truck",
+  8: "boat",
+  9: "traffic light",
+  10: "fire hydrant",
+  11: "stop sign",
+  12: "parking meter",
+  13: "bench",
+  14: "bird",
+  15: "cat",
+  16: "dog",
+  17: "horse",
+  18: "sheep",
+  19: "cow",
+  20: "elephant",
+  21: "bear",
+  22: "zebra",
+  23: "giraffe",
+  24: "backpack",
+  25: "umbrella",
+  26: "handbag",
+  27: "tie",
+  28: "suitcase",
+  29: "frisbee",
+  30: "skis",
+  31: "snowboard",
+  32: "sports ball",
+  33: "kite",
+  34: "baseball bat",
+  35: "baseball glove",
+  36: "skateboard",
+  37: "surfboard",
+  38: "tennis racket",
+  39: "bottle",
+  40: "wine glass",
+  41: "cup",
+  42: "fork",
+  43: "knife",
+  44: "spoon",
+  45: "bowl",
+  46: "banana",
+  47: "apple",
+  48: "sandwich",
+  49: "orange",
+  50: "broccoli",
+  51: "carrot",
+  52: "hot dog",
+  53: "pizza",
+  54: "donut",
+  55: "cake",
+  56: "chair",
+  57: "couch",
+  58: "potted plant",
+  59: "bed",
+  60: "dining table",
+  61: "toilet",
+  62: "tv",
+  63: "laptop",
+  64: "mouse",
+  65: "remote",
+  66: "keyboard",
+  67: "cell phone",
+  68: "microwave",
+  69: "oven",
+  70: "toaster",
+  71: "sink",
+  72: "refrigerator",
+  73: "book",
+  74: "clock",
+  75: "vase",
+  76: "scissors",
+  77: "teddy bear",
+  78: "hair drier",
+  79: "toothbrush"
+}
 NC = len(NAMES)
 IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp"}
 
@@ -32,11 +113,13 @@ MODELS = {
     "yolo11n": ("yolo11n.yaml", "yolo11n.pt"),
 }
 
+TRAFFIC_IDS = [0, 1, 2, 3, 5, 7]
+
 
 def count_per_class(labels_dir: Path, images_dir: Path):
     n_images = len([p for p in images_dir.iterdir() if p.suffix.lower() in IMG_EXT])
-    imgs_with = {c: 0 for c in NAMES}
-    instances = {c: 0 for c in NAMES}
+    imgs_with = {c: 0 for c in TRAFFIC_IDS}
+    instances = {c: 0 for c in TRAFFIC_IDS}
     for txt in labels_dir.glob("*.txt"):
         seen = set()
         with open(txt) as f:
@@ -58,7 +141,8 @@ def metrics_rows(m, labels_dir: Path, images_dir: Path):
     rows = [{"Class": "all", "Images": n_images, "Instances": sum(instances.values()),
              "P": m.box.mp, "R": m.box.mr, "mAP50": m.box.map50, "mAP50-95": m.box.map}]
     present = {int(c): pos for pos, c in enumerate(m.box.ap_class_index)}
-    for cid, name in NAMES.items():
+    for cid in TRAFFIC_IDS:
+        name = NAMES[cid]
         if cid in present:
             p, r, ap50, ap = m.box.class_result(present[cid])
         else:  # clasa nu apare in acest split
@@ -135,7 +219,7 @@ def run_training(variant: str, model_name: str = "yolov8n"):
                             collate_fn=custom_collate_fn)
 
     # ---- model ----
-    model = DetectionModel(cfg_yaml, nc=NC)
+    model = DetectionModel(cfg_yaml, nc=NC) 
     model.load(YOLO(weights).model)
     model.names = NAMES
     model.args = SimpleNamespace(box=7.5, cls=0.5, dfl=1.5)
@@ -166,6 +250,12 @@ def run_training(variant: str, model_name: str = "yolov8n"):
     epoch_csv = save_dir / f"metrics_per_epoch_{run_tag}.csv"
     epoch_rows = []
     data_yaml = resolve_data_yaml(variant, save_dir)
+
+    # ---- sanity check: pretrained model, before any training ----
+    save_checkpoint(model, save_dir / f"init_{run_tag}.pt")
+    m0 = YOLO(save_dir / f"init_{run_tag}.pt").val(data=data_yaml, split="val",
+                                                   imgsz=image_resize, device=device_id, plots=False)
+    print("mAP50 before training:", m0.box.map50, "| mAP50-95:", m0.box.map)
 
     patience = tcfg["patience"]
     best_fitness, epochs_no_improve = -1.0, 0
