@@ -17,7 +17,7 @@ train:
   lrf: 0.01            
   warmup_epochs: 3
   weight_decay: 0.01   
-  device: cpu #0
+  device: 0 #cpu
   workers: 2
   seed: 42
 
