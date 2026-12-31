@@ -306,11 +306,27 @@ def remove_yellow(img):
 
     return Image.fromarray(arr)
 
+def snow_removal(img, flake_size=5, threshold=25):
+    img = img.convert("RGB")
+    rgb = np.asarray(img)
+    saturation = np.asarray(img.convert("HSV"))[:, :, 1]
+
+    tophat = scipy.ndimage.white_tophat(rgb.max(axis=2), size=flake_size)
+    mask = (tophat > threshold) & (saturation < 80)
+    mask = scipy.ndimage.binary_dilation(mask, structure=np.ones((3, 3)))
+
+    size = flake_size + 4
+    filled = scipy.ndimage.median_filter(rgb, size=(size, size, 1))
+    return Image.fromarray(np.where(mask[..., None], filled, rgb))
+
 
 def enhance(img):
     day, weather = weather_detection(img)
 
-    #image = img.resize((1280, 1280))
+    image = img.resize((1280, 1280))
+
+    if day==0:
+        img=brighten(img)
 
     if weather==1:
         out=fog_enhancing(img)
@@ -321,16 +337,20 @@ def enhance(img):
         out=remove_yellow(img)
         out=fog_enhancing(out)
         out = brighten(out)
+    elif weather==3:
+        out=snow_removal(img)
+        out = fog_enhancing(out)
     else:
         out=img
 
     return out
 
 if "__main__" == __name__:
-    # img=Image.open("../images/preprocesare/test/Sand/Sand/sand_storm-006.jpg")
-    #
-    # fin=enhance(img)
-    #
-    # img.show()
-    # fin.show()
-    test()
+    img=Image.open("../images/preprocesare/test/images.jpeg")
+
+    fin=enhance(img)
+
+    img.show()
+    fin.show()
+
+    #test()
