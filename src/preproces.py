@@ -13,103 +13,36 @@ def day_night(image):
 
     return (1.0-mean/255)*100.0
 
-def fog_detection(hist):
-    total=sum(hist)
-    dark=sum(hist[:31])/total
-
-    suma=0
-    mean=0
-    while suma<total/2:
-        suma+=hist[mean]
-        mean+=1
-
-    dark=(1.0-(dark/0.15))*50.0
-    if dark<0:
-        dark=0
-
-    mean=mean/180.0*50.0
-    if(mean>50):
-        mean=50
-
-    return dark+mean
-
-def rain_detection(img):
-    arr=np.array(img)
-
-    img_blur=img.filter(ImageFilter.GaussianBlur(radius=5))
-
-    arr_blur=np.array(img_blur)
-
-    arr_noise=arr-arr_blur
-
-    vert_diff = np.abs(arr[1:, :] - arr[:-1, :])
-
-    rain_mask = (vert_diff > 100) & (arr_noise[:-1, :] > 100)
-
-    rain_ratio = np.count_nonzero(rain_mask) / rain_mask.size
-
-    rain_ratio=(rain_ratio/0.10)*100
-    if rain_ratio>100:
-        rain_ratio=100
-
-    return rain_ratio
-
-def snow_detection(arr):
-    s=arr[:, :, 1]
-    v=arr[:, :, 2]
-
-    snow=(v>190) & (s<40)
-    snow_ratio=np.count_nonzero(snow)/snow.size
-
-    return min((snow_ratio/0.1) * 100, 100)
-
-def snd_detection(arr):
-    h = arr[:, :, 0]
-    s = arr[:, :, 1]
-    v = arr[:, :, 2]
-    sand_mask = (h >= 10) & (h <= 42) & (s > 50) & (v > 100)
-
-    sand_ratio = np.count_nonzero(sand_mask) / sand_mask.size
-
-    sand_percentage = (sand_ratio / 0.20) * 100.0
-    return min(100.0, sand_percentage)
-
 def weather_detection(image):
-    image=image.resize((1280,1280))
+    img = image.convert("RGB").resize((640, 640))
 
-    img_HSV=image.convert('HSV')
-    arr_hsv=np.array(img_HSV)
+    hsv = np.asarray(img.convert("HSV"), dtype=np.float32)
+    h, s, v = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    gray = np.asarray(img.convert("L"), dtype=np.float32)
 
-    img_gray=image.convert('L')
-    histogram=img_gray.histogram()
-    arr_gray=np.array(img_gray)
+    sand_ratio = np.mean((h >= 10) & (h <= 32) & (s >= 40) & (v >= 90))
+    gray_median = np.median(gray)
+    edge_mean = (np.abs(np.diff(gray, axis=1)).mean() +
+                 np.abs(np.diff(gray, axis=0)).mean()) / 2
+    val_mean = v.mean()
+    sat_mean = s.mean()
 
-    day=day_night(arr_hsv[:, :, 2])
-    fog=fog_detection(histogram)
-    rain=rain_detection(img_gray)
-    snow=snow_detection(arr_hsv)
-    sand=snd_detection(arr_hsv)
-
-    if day<60:
-        is_day=1
+    # 0 = clean, 1 = fog, 2 = rain, 3 = snow, 4 = sand
+    if sand_ratio > 0.3:
+        weather = 4
+    elif gray_median <= 60:
+        weather = 0
+    elif edge_mean <= 0.99:
+        weather = 1
+    elif edge_mean <= 1.8:
+        weather = 2 if gray_median <= 140 else 1
+    elif val_mean <= 155:
+        weather = 3 if sat_mean <= 10 else 2
     else:
-        is_day=0
+        weather = 3
 
-
-    if fog>90:
-        snow=snow-fog*0.05
-
-    scores = {
-        0: 50,
-        4: sand,
-        1: fog,
-        3: snow,
-        2: rain
-    }
-
-    best_weather = max(scores, key=scores.get)
-
-    return is_day, best_weather
+    is_day = 1 if day_night(v) < 50 else 0
+    return is_day, weather
 
 def test():
     file = open("../images/preprocesare/data", "r")
@@ -123,6 +56,12 @@ def test():
     w_fog = 0
     w_clean=0
     w_night=0
+
+    g_snow=0
+    g_sand=0
+    g_fog=0
+    g_rain=0
+    g_clean=0
 
     total = -1
     rain = 0
@@ -142,18 +81,19 @@ def test():
         for e in os.scandir(i):
             if e.is_file():
                 try:
-                    total += 1
                     if data[total]!= "-":
+                        total += 1
                         data[total]=data[total].split(" ")
                         day_i=int(data[total][0])
                         weather_i=int(data[total][1])
 
+                        print(day_i, weather_i )
 
                         im = Image.open(e.path)
                         #im.show()
                         day, weather = weather_detection(im)
 
-                        if day==0:
+                        if day_i==0:
                             night=night+1
 
                         if day_i==day:
@@ -185,6 +125,17 @@ def test():
                                 w_sand += 1
                             else:
                                 w_clean += 1
+                        else:
+                            if weather == 1:
+                                g_fog += 1
+                            elif weather == 2:
+                                g_rain += 1
+                            elif weather == 3:
+                                g_snow += 1
+                            elif weather == 4:
+                                g_sand += 1
+                            else:
+                                g_clean += 1
 
                         # if weather != weather_i:
                         #     im.show()
@@ -211,8 +162,7 @@ def test():
 
                         im.close()
                 except(Exception) as e:
-                    pass
-
+                    print(e)
     print(f"day={w_day / (total-night) * 100}")
     print(f"night={w_night / night * 100}")
     print(f"rain={w_rain / rain * 100}")
@@ -220,7 +170,14 @@ def test():
     print(f"fog={w_fog / fog * 100}")
     print(f"sand={w_sand / sand * 100}")
     print(f"clean={w_clean / clean * 100}")
-    print(f"total{(clean + w_rain + w_fog + w_snow + w_sand) / total * 100}")
+    print(f"total={(w_clean + w_rain + w_fog + w_snow + w_sand) / total * 100}")
+    print("____________________________________")
+    print(f"gresit rain={g_rain}")
+    print(f"gresit snow={g_snow}")
+    print(f"gresit fog={g_fog}")
+    print(f"gresit sand={g_sand}")
+    print(f"gresit clean={g_clean}")
+    print(f"gresit total={(g_clean + g_rain + g_fog + g_snow + g_sand) / total * 100}")
     file.close()
 
 
@@ -370,7 +327,7 @@ def enhance(img):
     return out
 
 if "__main__" == __name__:
-    # img=Image.open("../images/preprocesare/test/Sand/Sand/dusttornado-004.jpg")
+    # img=Image.open("../images/preprocesare/test/Sand/Sand/sand_storm-006.jpg")
     #
     # fin=enhance(img)
     #
